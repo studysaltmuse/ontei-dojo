@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#182238">
+<meta name="color-scheme" content="light">
+<title>音程道場 — 二つの音のへだたりを聞き分ける</title>
+<meta name="description" content="二つの音を聞いて音程を当てる耳の稽古。正解を重ねると新しい音程と下行・和音モードが開き、音程ごとの得意・苦手が残ります。">
+<style>
+:root{--ink:#182238;--paper:#f6f1e5;--surface:#fffdf6;--muted:#5a6378;--brass:#a8741a;--brass2:#d9a441;--teal:#176b63;--shu:#b83a2c;--line:#ddd2ba;--radius:14px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;line-height:1.65}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--brass2);outline-offset:2px}
+.stage{background:var(--ink);color:#f6f1e5;padding:28px 16px 22px;position:relative;overflow:hidden}
+.stage::before{content:"";position:absolute;inset:auto 0 34px 0;height:64px;background:repeating-linear-gradient(to bottom,rgba(246,241,229,.16) 0 1px,transparent 1px 16px)}
+.wrap{max-width:940px;margin:0 auto;padding:0 16px}
+.stage .wrap{position:relative}
+h1{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:2.2rem;letter-spacing:.14em;margin:0}
+h1 .seal{display:inline-grid;place-items:center;width:1.45em;height:1.45em;background:var(--shu);color:#fff;border-radius:6px;font-size:.58em;vertical-align:.2em;margin-left:.4em;letter-spacing:0}
+.lede{margin:6px 0 0;color:#cfd6e6;max-width:38em}
+.rank{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px 22px;font-variant-numeric:tabular-nums}
+.rank b{color:var(--brass2);font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:1.1rem}
+.rank span{color:#aeb8cf;font-size:.86rem}
+main{padding:22px 0 70px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:0 1px 2px rgba(24,34,56,.06),0 10px 28px rgba(24,34,56,.07)}
+.modes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.modes .lab{color:var(--muted);font-size:.9rem;margin-right:2px}
+.chip{min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--ink);color:#f6f1e5;border-color:var(--ink)}
+.chip:disabled{opacity:.45;cursor:not-allowed}
+.staff{position:relative;height:150px;margin:22px 0 6px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(#fffdf6,#faf4e3);overflow:hidden}
+.staff::before{content:"";position:absolute;left:24px;right:24px;top:35px;height:80px;background:repeating-linear-gradient(to bottom,#9aa3b8 0 1px,transparent 1px 20px)}
+.clef{position:absolute;left:34px;top:18px;font-size:88px;line-height:1;color:rgba(24,34,56,.16);font-family:serif}
+.dot{position:absolute;width:26px;height:19px;border-radius:50%;background:var(--ink);transform:translate(-50%,-50%) rotate(-14deg);display:none}
+.dot.on{display:block}
+.dot.second{background:var(--shu)}
+.qmark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-family:"Hiragino Mincho ProN",serif;font-size:2rem;color:var(--brass)}
+.progress{height:8px;background:#ece2cb;border-radius:99px;overflow:hidden;margin:14px 0}
+.progress i{display:block;height:100%;background:var(--brass2);width:0;transition:width .3s ease}
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.primary{min-height:52px;padding:12px 26px;border:0;border-radius:12px;background:var(--brass);color:#fff;font-weight:700;font-size:1.05rem}
+.primary:hover{background:#8f6214}
+.ghost{min-height:52px;padding:12px 20px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.ghost:disabled,.primary:disabled{opacity:.45;cursor:not-allowed}
+.status{min-height:3.3em;margin:10px 0 0}
+.status b{font-size:1.12rem}
+.status .ok{color:var(--teal)} .status .ng{color:var(--shu)}
+.status small{display:block;color:var(--muted)}
+.choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px;margin-top:16px}
+.choice{min-height:64px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);padding:10px 8px;text-align:center}
+.choice b{display:block;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:1.12rem;letter-spacing:.06em}
+.choice small{color:var(--muted);font-variant-numeric:tabular-nums}
+.choice:hover:not(:disabled){border-color:var(--brass2)}
+.choice.correct{background:#e2f0ec;border-color:var(--teal);color:var(--teal)}
+.choice.wrong{background:#f9e6e2;border-color:var(--shu);color:var(--shu)}
+.choice:disabled{cursor:default;opacity:.92}
+.locked-note{color:var(--muted);font-size:.92rem;margin-top:14px}
+.grid{display:grid;grid-template-columns:1.2fr .8fr;gap:18px;margin-top:18px}
+h2{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;letter-spacing:.1em;font-size:1.2rem;margin:0 0 12px}
+.bar-row{display:grid;grid-template-columns:5.2em 1fr 5.6em;gap:10px;align-items:center;padding:4px 0;font-variant-numeric:tabular-nums}
+.bar{height:10px;background:#ece2cb;border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--teal)}
+.bar i.weak{background:var(--shu)}
+.bar-row .n{color:var(--muted);font-size:.88rem;text-align:right}
+.bar-row .nm{font-family:"Hiragino Mincho ProN",serif}
+ul.log{margin:0;padding:0;list-style:none;color:var(--muted);font-size:.94rem}
+ul.log li{padding:5px 0;border-bottom:1px dashed var(--line)}
+ul.log b{color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:#f6f1e5;padding:10px 18px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .25s ease;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+footer{color:var(--muted);font-size:.88rem;margin-top:22px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}h1{font-size:1.8rem}.choices{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}.panel{padding:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="stage"><div class="wrap">
+<h1>音程道場<span class="seal" aria-hidden="true">耳</span></h1>
+<p class="lede">二つの音を聞いて、そのへだたり――音程――を当ててください。正解を重ねると新しい音程が開き、やがて下行も和音も聞き分けられるようになります。苦手な音程は、道場が少し多めに出題します。</p>
+<div class="rank" aria-live="polite">
+<span>位 <b id="rankName">聞きはじめ</b></span>
+<span>通算正解 <b id="totalCorrect">0</b></span>
+<span>連続 <b id="streak">0</b>（最長 <span id="bestStreak">0</span>）</span>
+<span>10問ベスト <b id="bestSession">—</b></span>
+</div>
+</div></header>
+
+<main class="wrap">
+<section class="panel" aria-labelledby="quizTitle">
+<h2 id="quizTitle" class="sr" style="position:absolute;left:-9999px">出題</h2>
+<div class="modes" role="group" aria-label="出題の向き">
+<span class="lab">向き</span>
+<button class="chip" type="button" data-mode="up" aria-pressed="true">上行 ↑</button>
+<button class="chip" type="button" data-mode="down" aria-pressed="false" id="modeDown">下行 ↓</button>
+<button class="chip" type="button" data-mode="harm" aria-pressed="false" id="modeHarm">和音 ♪♪</button>
+</div>
+
+<div class="staff" aria-hidden="true">
+<div class="clef">𝄞</div>
+<div class="dot" id="dot1"></div><div class="dot second" id="dot2"></div>
+<div class="qmark" id="qmark">？</div>
+</div>
+<div class="progress" aria-hidden="true"><i id="progBar"></i></div>
+<p style="margin:0;color:var(--muted);font-variant-numeric:tabular-nums" id="sessionInfo">「稽古をはじめる」で10問の稽古が始まります。音が出ますので、音量にご注意を。</p>
+
+<div class="controls">
+<button class="primary" type="button" id="startBtn">稽古をはじめる</button>
+<button class="ghost" type="button" id="replayBtn" disabled>もう一度聞く（R）</button>
+<button class="ghost" type="button" id="slowBtn" disabled>ゆっくり聞く</button>
+<button class="ghost" type="button" id="nextBtn" disabled>次の問題（N）</button>
+</div>
+<p class="status" id="status" aria-live="polite"></p>
+<div class="choices" id="choices" role="group" aria-label="音程の選択肢"></div>
+<p class="locked-note" id="lockedNote"></p>
+</section>
+
+<div class="grid">
+<section class="panel" aria-labelledby="statsTitle">
+<h2 id="statsTitle">音程ごとの耳</h2>
+<div id="stats"></div>
+</section>
+<section class="panel" aria-labelledby="logTitle">
+<h2 id="logTitle">直近の稽古</h2>
+<ul class="log" id="log"><li>まだ記録がありません。</li></ul>
+</section>
+</div>
+<footer>記録はこの端末のブラウザにだけ保存されます。鍵盤の数字キーでも選択肢を選べます。</footer>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+const INTERVALS=[
+ {semi:0,name:"完全1度",hint:"同じ音",tip:"二つとも同じ高さ。へだたりはゼロです。"},
+ {semi:1,name:"短2度",hint:"半音1つ",tip:"隣の鍵盤ひとつ分。きゅっと詰まった響きです。"},
+ {semi:2,name:"長2度",hint:"半音2つ",tip:"ド→レのへだたり。全音ひとつ分です。"},
+ {semi:3,name:"短3度",hint:"半音3つ",tip:"短調の和音の芯になる、少し陰のある三度です。"},
+ {semi:4,name:"長3度",hint:"半音4つ",tip:"ド→ミ。長調の明るさを作る三度です。"},
+ {semi:5,name:"完全4度",hint:"半音5つ",tip:"ド→ファ。唱歌の出だしによくある跳躍です。"},
+ {semi:6,name:"三全音",hint:"半音6つ",tip:"オクターブのちょうど半分。不安定で落ち着かない響きです。"},
+ {semi:7,name:"完全5度",hint:"半音7つ",tip:"ド→ソ。空っぽで力強い、和音の土台です。"},
+ {semi:8,name:"短6度",hint:"半音8つ",tip:"短3度の裏返し。切なく大きく開きます。"},
+ {semi:9,name:"長6度",hint:"半音9つ",tip:"ド→ラ。明るく歌うような六度です。"},
+ {semi:10,name:"短7度",hint:"半音10つ",tip:"あと少しでオクターブ、という手前の緊張です。"},
+ {semi:11,name:"長7度",hint:"半音11つ",tip:"半音ひとつでオクターブに届く、鋭いへだたりです。"},
+ {semi:12,name:"完全8度",hint:"半音12つ",tip:"ド→上のド。同じ名前の音への跳躍です。"}
+];
+const TIERS=[{need:0,semis:[0,4,7,12]},{need:8,semis:[3,5]},{need:20,semis:[2,8,9]},{need:38,semis:[1,6,10,11]}];
+const MODE_NEED={up:0,down:12,harm:30};
+const RANKS=[[120,"道場の主"],[70,"聞き分け上手"],[38,"一人前"],[20,"音程の見習い"],[8,"耳が開いてきた"],[0,"聞きはじめ"]];
+const NOTE_NAMES=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
+const SOLFEGE=["ド","ド♯","レ","レ♯","ミ","ファ","ファ♯","ソ","ソ♯","ラ","ラ♯","シ"];
+const KEY="ontei-dojo-v1";
+function unlockedSemis(total){const s=[];for(const t of TIERS)if(total>=t.need)s.push(...t.semis);return s.sort((a,b)=>a-b);}
+function rankOf(total){for(const [n,name] of RANKS)if(total>=n)return name;return RANKS[RANKS.length-1][1];}
+function noteName(midi){return NOTE_NAMES[midi%12]+(Math.floor(midi/12)-1)+"（"+SOLFEGE[midi%12]+"）";}
+function sanitize(raw){
+ const out={total:0,answered:0,streak:0,bestStreak:0,bestSession:null,mode:"up",per:{},log:[]};
+ if(!raw||typeof raw!=="object")return out;
+ const num=(v,max)=>Number.isFinite(v)?Math.max(0,Math.min(max,Math.floor(v))):0;
+ out.total=num(raw.total,100000);out.answered=Math.max(out.total,num(raw.answered,100000));
+ out.streak=num(raw.streak,100000);out.bestStreak=Math.max(out.streak,num(raw.bestStreak,100000));
+ if(Number.isFinite(raw.bestSession))out.bestSession=Math.max(0,Math.min(10,Math.floor(raw.bestSession)));
+ if(["up","down","harm"].includes(raw.mode)&&out.total>=MODE_NEED[raw.mode])out.mode=raw.mode;
+ if(raw.per&&typeof raw.per==="object")for(const iv of INTERVALS){
+   const p=raw.per[iv.semi];if(!p||typeof p!=="object")continue;
+   const a=num(p.a,100000),c=Math.min(a,num(p.c,100000));if(a>0)out.per[iv.semi]={a,c};
+ }
+ if(Array.isArray(raw.log))out.log=raw.log.filter(x=>x&&typeof x==="object"&&INTERVALS.some(i=>i.semi===x.semi)&&typeof x.ok==="boolean").slice(0,8).map(x=>({semi:x.semi,ok:x.ok}));
+ return out;
+}
+let state;
+try{state=sanitize(JSON.parse(localStorage.getItem(KEY)||"null"));}catch(e){state=sanitize(null);}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){toast("記録を保存できませんでした");}}
+let toastTimer=0;
+function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t.classList.add("on");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("on"),2600);}
+
+let audio=null;
+function ensureAudio(){if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==="suspended")audio.resume();return audio;}
+function tone(midi,at,dur){
+ const ctx=audio,f=440*Math.pow(2,(midi-69)/12);
+ const g=ctx.createGain();g.gain.setValueAtTime(0,at);
+ g.gain.linearRampToValueAtTime(.22,at+.03);g.gain.exponentialRampToValueAtTime(.0001,at+dur);
+ for(const [type,mult,amp] of [["triangle",1,1],["sine",2,.35]]){
+   const o=ctx.createOscillator();o.type=type;o.frequency.value=f*mult;
+   const og=ctx.createGain();og.gain.value=amp;o.connect(og);og.connect(g);o.start(at);o.stop(at+dur+.05);
+ }
+ g.connect(ctx.destination);
+}
+let question=null,session=null,lastSemi=-1,sameCount=0;
+function playQuestion(slow){
+ if(!question)return;ensureAudio();const t=audio.currentTime+.05;
+ const gap=slow?1.15:.72,dur=slow?1.5:1.05;
+ if(question.mode==="harm"){tone(question.first,t,dur+.5);tone(question.second,t,dur+.5);}
+ else{tone(question.first,t,dur);tone(question.second,t+gap,dur);}
+}
+function pickSemi(){
+ const semis=unlockedSemis(state.total);
+ const weights=semis.map(s=>{
+   const p=state.per[s];
+   let w=p?1+2.2*(1-p.c/p.a):1.8;
+   if(s===lastSemi&&sameCount>=2)w*=.08;
+   return w;
+ });
+ let r=Math.random()*weights.reduce((a,b)=>a+b,0);
+ for(let i=0;i<semis.length;i++){r-=weights[i];if(r<=0)return semis[i];}
+ return semis[semis.length-1];
+}
+function newQuestion(){
+ const semi=pickSemi();
+ sameCount=semi===lastSemi?sameCount+1:1;lastSemi=semi;
+ const lo=55,hi=72-semi;
+ const base=lo+Math.floor(Math.random()*Math.max(1,hi-lo+1));
+ const mode=state.mode;
+ question={semi,mode,base,
+   first:mode==="down"?base+semi:base,
+   second:mode==="down"?base:base+semi,
+   answered:false};
+ renderChoices();hideDots();
+ document.getElementById("status").innerHTML="";
+ document.getElementById("replayBtn").disabled=false;
+ document.getElementById("slowBtn").disabled=false;
+ document.getElementById("nextBtn").disabled=true;
+ updateSessionInfo();
+ playQuestion(false);
+}
+function updateSessionInfo(){
+ const el=document.getElementById("sessionInfo");
+ if(session)el.textContent="第"+Math.min(session.done+1,10)+"問 / 10問　この稽古の正解 "+session.correct;
+ document.getElementById("progBar").style.width=(session?session.done*10:0)+"%";
+}
+function hideDots(){
+ document.getElementById("dot1").className="dot";document.getElementById("dot2").className="dot";
+ document.getElementById("qmark").style.display="";
+}
+function showDots(){
+ const staff=document.querySelector(".staff"),h=staff.clientHeight;
+ const y=m=>{const rel=(m-53)/(74-53);return Math.max(16,Math.min(h-16,h-18-rel*(h-36)))+"px";};
+ const d1=document.getElementById("dot1"),d2=document.getElementById("dot2");
+ d1.style.left="42%";d1.style.top=y(question.first);d1.className="dot on";
+ d2.style.left="64%";d2.style.top=y(question.second);d2.className="dot second on";
+ document.getElementById("qmark").style.display="none";
+}
+function renderChoices(){
+ const box=document.getElementById("choices");box.innerHTML="";
+ const semis=unlockedSemis(state.total);
+ semis.forEach((semi,idx)=>{
+   const iv=INTERVALS[semi];
+   const b=document.createElement("button");b.type="button";b.className="choice";b.dataset.semi=semi;
+   b.innerHTML="<b>"+iv.name+"</b><small>"+iv.hint+(idx<10?" ・ キー "+((idx+1)%10):"")+"</small>";
+   b.setAttribute("aria-label",iv.name+"、"+iv.hint);
+   b.addEventListener("click",()=>answer(semi,b));
+   box.appendChild(b);
+ });
+ const locked=INTERVALS.filter(iv=>!semis.includes(iv.semi));
+ const nextTier=TIERS.find(t=>state.total<t.need);
+ document.getElementById("lockedNote").textContent=locked.length&&nextTier
+   ?"まだ開いていない音程: "+locked.map(i=>i.name).join("・")+"（通算正解 "+nextTier.need+" で次が開きます）"
+   :"すべての音程が開いています。";
+}
+function answer(semi,btn){
+ if(!question||question.answered||!session)return;
+ question.answered=true;
+ const iv=INTERVALS[question.semi],ok=semi===question.semi;
+ const before=unlockedSemis(state.total).length;
+ state.answered++;
+ const p=state.per[question.semi]||(state.per[question.semi]={a:0,c:0});
+ p.a++;if(ok)p.c++;
+ if(ok){state.total++;state.streak++;state.bestStreak=Math.max(state.bestStreak,state.streak);session.correct++;}
+ else state.streak=0;
+ session.done++;
+ state.log.unshift({semi:question.semi,ok});state.log=state.log.slice(0,8);
+ save();showDots();
+ document.querySelectorAll(".choice").forEach(b=>{
+   b.disabled=true;
+   if(Number(b.dataset.semi)===question.semi)b.classList.add("correct");
+   else if(b===btn)b.classList.add("wrong");
+ });
+ const dir=question.mode==="harm"?"和音":question.mode==="down"?"下行":"上行";
+ document.getElementById("status").innerHTML=
+   (ok?"<b class=\"ok\">正解。</b>":"<b class=\"ng\">残念、正しくは"+iv.name+"。</b>")+
+   " "+noteName(question.first)+" → "+noteName(question.second)+"（"+dir+"・"+iv.hint+"）"+
+   "<small>"+iv.tip+"</small>";
+ const after=unlockedSemis(state.total).length;
+ if(after>before)toast("新しい音程が開きました");
+ if(state.total===MODE_NEED.down)toast("下行モードが開きました");
+ if(state.total===MODE_NEED.harm)toast("和音モードが開きました");
+ renderAll();
+ if(session.done>=10){
+   const score=session.correct;
+   if(state.bestSession===null||score>state.bestSession){state.bestSession=score;save();}
+   document.getElementById("status").innerHTML+="<small><b>稽古おわり: 10問中 "+score+" 問正解。</b>ベストは "+state.bestSession+" 問です。</small>";
+   document.getElementById("startBtn").textContent="もう一度稽古する";
+   document.getElementById("startBtn").disabled=false;
+   session=null;question=null;
+   document.getElementById("replayBtn").disabled=true;document.getElementById("slowBtn").disabled=true;
+   document.getElementById("progBar").style.width="100%";
+   document.getElementById("sessionInfo").textContent="稽古が終わりました。";
+   renderAll();
+ }else{
+   document.getElementById("nextBtn").disabled=false;
+   document.getElementById("nextBtn").focus();
+   updateSessionInfo();
+ }
+}
+function renderStats(){
+ const box=document.getElementById("stats");box.innerHTML="";
+ const semis=unlockedSemis(state.total);
+ for(const semi of semis){
+   const iv=INTERVALS[semi],p=state.per[semi];
+   const pct=p?Math.round(p.c/p.a*100):null;
+   const row=document.createElement("div");row.className="bar-row";
+   row.innerHTML="<span class=\"nm\">"+iv.name+"</span><span class=\"bar\"><i class=\""+(pct!==null&&pct<60?"weak":"")+"\" style=\"width:"+(pct||0)+"%\"></i></span><span class=\"n\">"+(p?pct+"%（"+p.c+"/"+p.a+"）":"未出題")+"</span>";
+   box.appendChild(row);
+ }
+}
+function renderLog(){
+ const ul=document.getElementById("log");ul.innerHTML="";
+ if(!state.log.length){ul.innerHTML="<li>まだ記録がありません。</li>";return;}
+ for(const x of state.log){
+   const li=document.createElement("li");
+   li.innerHTML=(x.ok?"○ ":"× ")+"<b>"+INTERVALS[x.semi].name+"</b>（"+INTERVALS[x.semi].hint+"）";
+   ul.appendChild(li);
+ }
+}
+function renderModes(){
+ document.querySelectorAll("[data-mode]").forEach(b=>{
+   const m=b.dataset.mode,need=MODE_NEED[m];
+   b.disabled=state.total<need;
+   b.setAttribute("aria-pressed",String(state.mode===m));
+   const base={up:"上行 ↑",down:"下行 ↓",harm:"和音 ♪♪"}[m];
+   b.textContent=state.total<need?base+"（正解"+need+"で開く）":base;
+ });
+}
+function renderAll(){
+ document.getElementById("rankName").textContent=rankOf(state.total);
+ document.getElementById("totalCorrect").textContent=state.total;
+ document.getElementById("streak").textContent=state.streak;
+ document.getElementById("bestStreak").textContent=state.bestStreak;
+ document.getElementById("bestSession").textContent=state.bestSession===null?"—":state.bestSession+" / 10";
+ renderModes();renderStats();renderLog();
+ if(!question)renderChoices();
+}
+document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{
+ if(state.total<MODE_NEED[b.dataset.mode])return;
+ state.mode=b.dataset.mode;save();renderModes();
+ if(question&&!question.answered){question=null;newQuestion();}
+}));
+document.getElementById("startBtn").addEventListener("click",()=>{
+ ensureAudio();session={done:0,correct:0};
+ document.getElementById("startBtn").disabled=true;
+ newQuestion();
+});
+document.getElementById("replayBtn").addEventListener("click",()=>playQuestion(false));
+document.getElementById("slowBtn").addEventListener("click",()=>playQuestion(true));
+document.getElementById("nextBtn").addEventListener("click",()=>{if(session&&session.done<10)newQuestion();});
+document.addEventListener("keydown",e=>{
+ if(e.metaKey||e.ctrlKey||e.altKey)return;
+ const k=e.key.toLowerCase();
+ if(k==="r"&&question){playQuestion(false);return;}
+ if(k==="n"&&session&&question&&question.answered&&session.done<10){newQuestion();return;}
+ if(/^[0-9]$/.test(k)&&question&&!question.answered){
+   const idx=k==="0"?9:Number(k)-1;
+   const btns=document.querySelectorAll(".choice");
+   if(btns[idx])btns[idx].click();
+ }
+});
+renderAll();
+</script>
+<script src="https://studysaltmuse.github.io/rating.js" defer></script>
+</body>
+</html>
