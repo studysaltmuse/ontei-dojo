@@ -124,6 +124,9 @@ footer{color:var(--muted);font-size:.88rem;margin-top:22px}
 <section class="panel" aria-labelledby="logTitle">
 <h2 id="logTitle">直近の稽古</h2>
 <ul class="log" id="log"><li>まだ記録がありません。</li></ul>
+<h2 style="margin-top:20px">よく聞き違える組み合わせ</h2>
+<ul class="log" id="confuse"><li>聞き違いはまだありません。</li></ul>
+<p style="color:var(--muted);font-size:.88rem;margin:10px 0 0">聞き違えた音程は、次の稽古で少し多めに出題されます。</p>
 </section>
 </div>
 <footer>記録はこの端末のブラウザにだけ保存されます。鍵盤の数字キーでも選択肢を選べます。</footer>
@@ -157,7 +160,7 @@ function unlockedSemis(total){const s=[];for(const t of TIERS)if(total>=t.need)s
 function rankOf(total){for(const [n,name] of RANKS)if(total>=n)return name;return RANKS[RANKS.length-1][1];}
 function noteName(midi){return NOTE_NAMES[midi%12]+(Math.floor(midi/12)-1)+"（"+SOLFEGE[midi%12]+"）";}
 function sanitize(raw){
- const out={total:0,answered:0,streak:0,bestStreak:0,bestSession:null,mode:"up",per:{},log:[]};
+ const out={total:0,answered:0,streak:0,bestStreak:0,bestSession:null,mode:"up",per:{},log:[],confuse:{}};
  if(!raw||typeof raw!=="object")return out;
  const num=(v,max)=>Number.isFinite(v)?Math.max(0,Math.min(max,Math.floor(v))):0;
  out.total=num(raw.total,100000);out.answered=Math.max(out.total,num(raw.answered,100000));
@@ -167,6 +170,12 @@ function sanitize(raw){
  if(raw.per&&typeof raw.per==="object")for(const iv of INTERVALS){
    const p=raw.per[iv.semi];if(!p||typeof p!=="object")continue;
    const a=num(p.a,100000),c=Math.min(a,num(p.c,100000));if(a>0)out.per[iv.semi]={a,c};
+ }
+ if(raw.confuse&&typeof raw.confuse==="object")for(const [k,v] of Object.entries(raw.confuse)){
+   const m=/^(\d{1,2})>(\d{1,2})$/.exec(k);if(!m)continue;
+   const a=Number(m[1]),b=Number(m[2]);
+   if(a>12||b>12||a===b)continue;
+   const c=num(v,100000);if(c>0)out.confuse[a+">"+b]=c;
  }
  if(Array.isArray(raw.log))out.log=raw.log.filter(x=>x&&typeof x==="object"&&INTERVALS.some(i=>i.semi===x.semi)&&typeof x.ok==="boolean").slice(0,8).map(x=>({semi:x.semi,ok:x.ok}));
  return out;
@@ -196,11 +205,15 @@ function playQuestion(slow){
  if(question.mode==="harm"){tone(question.first,t,dur+.5);tone(question.second,t,dur+.5);}
  else{tone(question.first,t,dur);tone(question.second,t+gap,dur);}
 }
+function confusionBoost(semi){
+ let n=0;for(const [k,v] of Object.entries(state.confuse))if(Number(k.split(">")[0])===semi)n+=v;
+ return Math.min(1.5,n*.3);
+}
 function pickSemi(){
  const semis=unlockedSemis(state.total);
  const weights=semis.map(s=>{
    const p=state.per[s];
-   let w=p?1+2.2*(1-p.c/p.a):1.8;
+   let w=(p?1+2.2*(1-p.c/p.a):1.8)+confusionBoost(s);
    if(s===lastSemi&&sameCount>=2)w*=.08;
    return w;
  });
@@ -269,7 +282,7 @@ function answer(semi,btn){
  const p=state.per[question.semi]||(state.per[question.semi]={a:0,c:0});
  p.a++;if(ok)p.c++;
  if(ok){state.total++;state.streak++;state.bestStreak=Math.max(state.bestStreak,state.streak);session.correct++;}
- else state.streak=0;
+ else{state.streak=0;const ck=question.semi+">"+semi;state.confuse[ck]=(state.confuse[ck]||0)+1;}
  session.done++;
  state.log.unshift({semi:question.semi,ok});state.log=state.log.slice(0,8);
  save();showDots();
@@ -282,7 +295,8 @@ function answer(semi,btn){
  document.getElementById("status").innerHTML=
    (ok?"<b class=\"ok\">正解。</b>":"<b class=\"ng\">残念、正しくは"+iv.name+"。</b>")+
    " "+noteName(question.first)+" → "+noteName(question.second)+"（"+dir+"・"+iv.hint+"）"+
-   "<small>"+iv.tip+"</small>";
+   "<small>"+iv.tip+"</small>"+
+   (ok?"":"<small>選んだのは"+INTERVALS[semi].name+"（"+INTERVALS[semi].hint+"）。正解との差は半音"+Math.abs(semi-question.semi)+"つです。もう一度聞いて、差の分だけ広いか狭いかを確かめてみてください。</small>");
  const after=unlockedSemis(state.total).length;
  if(after>before)toast("新しい音程が開きました");
  if(state.total===MODE_NEED.down)toast("下行モードが開きました");
@@ -298,6 +312,7 @@ function answer(semi,btn){
    document.getElementById("replayBtn").disabled=true;document.getElementById("slowBtn").disabled=true;
    document.getElementById("progBar").style.width="100%";
    document.getElementById("sessionInfo").textContent="稽古が終わりました。";
+   document.getElementById("startBtn").focus();
    renderAll();
  }else{
    document.getElementById("nextBtn").disabled=false;
@@ -325,6 +340,17 @@ function renderLog(){
    ul.appendChild(li);
  }
 }
+function renderConfuse(){
+ const ul=document.getElementById("confuse");ul.innerHTML="";
+ const rows=Object.entries(state.confuse).map(([k,c])=>{const [a,b]=k.split(">").map(Number);return{a,b,c};})
+   .sort((x,y)=>y.c-x.c||x.a-y.a).slice(0,5);
+ if(!rows.length){ul.innerHTML="<li>聞き違いはまだありません。</li>";return;}
+ for(const r of rows){
+   const li=document.createElement("li");
+   li.innerHTML="<b>"+INTERVALS[r.a].name+"</b> を "+INTERVALS[r.b].name+" と聞き違い × "+r.c;
+   ul.appendChild(li);
+ }
+}
 function renderModes(){
  document.querySelectorAll("[data-mode]").forEach(b=>{
    const m=b.dataset.mode,need=MODE_NEED[m];
@@ -340,13 +366,13 @@ function renderAll(){
  document.getElementById("streak").textContent=state.streak;
  document.getElementById("bestStreak").textContent=state.bestStreak;
  document.getElementById("bestSession").textContent=state.bestSession===null?"—":state.bestSession+" / 10";
- renderModes();renderStats();renderLog();
+ renderModes();renderStats();renderLog();renderConfuse();
  if(!question)renderChoices();
 }
 document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{
  if(state.total<MODE_NEED[b.dataset.mode])return;
  state.mode=b.dataset.mode;save();renderModes();
- if(question&&!question.answered){question=null;newQuestion();}
+ if(session)toast("向きは次の問題から変わります");
 }));
 document.getElementById("startBtn").addEventListener("click",()=>{
  ensureAudio();session={done:0,correct:0};
