@@ -25,9 +25,13 @@ h1 .seal{display:inline-grid;place-items:center;width:1.45em;height:1.45em;backg
 .rank span{color:#aeb8cf;font-size:.86rem}
 main{padding:22px 0 70px}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:0 1px 2px rgba(24,34,56,.06),0 10px 28px rgba(24,34,56,.07)}
+.daily{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#f3ead2;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:16px}
+.daily b{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;letter-spacing:.08em}
+.daily span{color:var(--muted);font-size:.92rem}
+.daily button{margin-left:auto}
 .modes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .modes .lab{color:var(--muted);font-size:.9rem;margin-right:2px}
-.chip{min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.chip{min-height:48px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink)}
 .chip[aria-pressed="true"]{background:var(--ink);color:#f6f1e5;border-color:var(--ink)}
 .chip:disabled{opacity:.45;cursor:not-allowed}
 .staff{position:relative;height:150px;margin:22px 0 6px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(#fffdf6,#faf4e3);overflow:hidden}
@@ -90,11 +94,21 @@ footer{color:var(--muted);font-size:.88rem;margin-top:22px}
 <main class="wrap">
 <section class="panel" aria-labelledby="quizTitle">
 <h2 id="quizTitle" class="sr" style="position:absolute;left:-9999px">出題</h2>
+<div class="daily">
+<b>今日の稽古</b><span id="dailyInfo">日付で決まる10問です。毎日同じ問題に挑めます。</span>
+<button class="chip" type="button" id="dailyBtn">今日の10問をはじめる</button>
+</div>
 <div class="modes" role="group" aria-label="出題の向き">
 <span class="lab">向き</span>
 <button class="chip" type="button" data-mode="up" aria-pressed="true">上行 ↑</button>
 <button class="chip" type="button" data-mode="down" aria-pressed="false" id="modeDown">下行 ↓</button>
 <button class="chip" type="button" data-mode="harm" aria-pressed="false" id="modeHarm">和音 ♪♪</button>
+</div>
+<div class="modes" role="group" aria-label="音色" style="margin-top:8px">
+<span class="lab">音色</span>
+<button class="chip" type="button" data-timbre="piano" aria-pressed="true">ピアノ風</button>
+<button class="chip" type="button" data-timbre="strings" aria-pressed="false">弦風</button>
+<button class="chip" type="button" data-timbre="flute" aria-pressed="false">笛風</button>
 </div>
 
 <div class="staff" aria-hidden="true">
@@ -129,7 +143,7 @@ footer{color:var(--muted);font-size:.88rem;margin-top:22px}
 <p style="color:var(--muted);font-size:.88rem;margin:10px 0 0">聞き違えた音程は、次の稽古で少し多めに出題されます。</p>
 </section>
 </div>
-<footer>記録はこの端末のブラウザにだけ保存されます。鍵盤の数字キーでも選択肢を選べます。</footer>
+<footer>記録はこの端末のブラウザにだけ保存されます。鍵盤の数字キーでも選択肢を選べます。 <button class="chip" type="button" id="resetBtn">記録を消す</button></footer>
 </main>
 <div class="toast" id="toast" role="status"></div>
 
@@ -159,8 +173,19 @@ const KEY="ontei-dojo-v1";
 function unlockedSemis(total){const s=[];for(const t of TIERS)if(total>=t.need)s.push(...t.semis);return s.sort((a,b)=>a-b);}
 function rankOf(total){for(const [n,name] of RANKS)if(total>=n)return name;return RANKS[RANKS.length-1][1];}
 function noteName(midi){return NOTE_NAMES[midi%12]+(Math.floor(midi/12)-1)+"（"+SOLFEGE[midi%12]+"）";}
+function isDateStr(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+"T00:00:00Z");return !isNaN(d)&&d.toISOString().slice(0,10)===v;}
+function todayStr(now){const d=now||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function shiftDate(ds,days){const d=new Date(ds+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
+function seedRng(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}let a=h>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function dailyQueue(dateStr,semis,mode){const rnd=seedRng("ontei-"+dateStr);const q=[];let prev=-1;for(let i=0;i<10;i++){let semi=semis[Math.floor(rnd()*semis.length)];if(semi===prev&&semis.length>1)semi=semis[(semis.indexOf(semi)+1)%semis.length];prev=semi;const lo=55,hi=72-semi;const base=lo+Math.floor(rnd()*Math.max(1,hi-lo+1));q.push({semi,base,mode});}return q;}
+function recordDaily(daily,today,score){
+ if(!daily)return{last:today,best:score,days:1,streak:1};
+ if(daily.last===today)return{last:today,best:Math.max(daily.best,score),days:daily.days,streak:daily.streak};
+ const streak=daily.last===shiftDate(today,-1)?daily.streak+1:1;
+ return{last:today,best:score,days:daily.days+1,streak};
+}
 function sanitize(raw){
- const out={total:0,answered:0,streak:0,bestStreak:0,bestSession:null,mode:"up",per:{},log:[],confuse:{}};
+ const out={total:0,answered:0,streak:0,bestStreak:0,bestSession:null,mode:"up",timbre:"piano",daily:null,per:{},log:[],confuse:{}};
  if(!raw||typeof raw!=="object")return out;
  const num=(v,max)=>Number.isFinite(v)?Math.max(0,Math.min(max,Math.floor(v))):0;
  out.total=num(raw.total,100000);out.answered=Math.max(out.total,num(raw.answered,100000));
@@ -177,6 +202,11 @@ function sanitize(raw){
    if(a>12||b>12||a===b)continue;
    const c=num(v,100000);if(c>0)out.confuse[a+">"+b]=c;
  }
+ if(["piano","strings","flute"].includes(raw.timbre))out.timbre=raw.timbre;
+ if(raw.daily&&typeof raw.daily==="object"&&isDateStr(raw.daily.last)){
+   out.daily={last:raw.daily.last,best:Math.min(10,num(raw.daily.best,10)),days:num(raw.daily.days,100000),streak:num(raw.daily.streak,100000)};
+   if(out.daily.days<1||out.daily.streak<1||out.daily.streak>out.daily.days)out.daily=null;
+ }
  if(Array.isArray(raw.log))out.log=raw.log.filter(x=>x&&typeof x==="object"&&INTERVALS.some(i=>i.semi===x.semi)&&typeof x.ok==="boolean").slice(0,8).map(x=>({semi:x.semi,ok:x.ok}));
  return out;
 }
@@ -191,8 +221,11 @@ function ensureAudio(){if(!audio)audio=new (window.AudioContext||window.webkitAu
 function tone(midi,at,dur){
  const ctx=audio,f=440*Math.pow(2,(midi-69)/12);
  const g=ctx.createGain();g.gain.setValueAtTime(0,at);
- g.gain.linearRampToValueAtTime(.22,at+.03);g.gain.exponentialRampToValueAtTime(.0001,at+dur);
- for(const [type,mult,amp] of [["triangle",1,1],["sine",2,.35]]){
+ g.gain.linearRampToValueAtTime(state.timbre==="strings"?.16:.22,at+(state.timbre==="strings"?.12:.03));g.gain.exponentialRampToValueAtTime(.0001,at+dur);
+ const partials=state.timbre==="strings"?[["sawtooth",1,.5],["sawtooth",2,.18],["sine",3,.08]]
+   :state.timbre==="flute"?[["sine",1,1],["sine",2,.12]]
+   :[["triangle",1,1],["sine",2,.35],["sine",3,.12]];
+ for(const [type,mult,amp] of partials){
    const o=ctx.createOscillator();o.type=type;o.frequency.value=f*mult;
    const og=ctx.createGain();og.gain.value=amp;o.connect(og);og.connect(g);o.start(at);o.stop(at+dur+.05);
  }
@@ -222,11 +255,16 @@ function pickSemi(){
  return semis[semis.length-1];
 }
 function newQuestion(){
- const semi=pickSemi();
+ let semi,base,mode;
+ if(session&&session.daily){
+   const item=session.queue[session.done];semi=item.semi;base=item.base;mode=item.mode;
+ }else{
+   semi=pickSemi();
+   const lo=55,hi=72-semi;
+   base=lo+Math.floor(Math.random()*Math.max(1,hi-lo+1));
+   mode=state.mode;
+ }
  sameCount=semi===lastSemi?sameCount+1:1;lastSemi=semi;
- const lo=55,hi=72-semi;
- const base=lo+Math.floor(Math.random()*Math.max(1,hi-lo+1));
- const mode=state.mode;
  question={semi,mode,base,
    first:mode==="down"?base+semi:base,
    second:mode==="down"?base:base+semi,
@@ -241,7 +279,7 @@ function newQuestion(){
 }
 function updateSessionInfo(){
  const el=document.getElementById("sessionInfo");
- if(session)el.textContent="第"+Math.min(session.done+1,10)+"問 / 10問　この稽古の正解 "+session.correct;
+ if(session)el.textContent=(session.daily?"今日の稽古　":"")+"第"+Math.min(session.done+1,10)+"問 / 10問　この稽古の正解 "+session.correct;
  document.getElementById("progBar").style.width=(session?session.done*10:0)+"%";
 }
 function hideDots(){
@@ -303,10 +341,12 @@ function answer(semi,btn){
  if(state.total===MODE_NEED.harm)toast("和音モードが開きました");
  renderAll();
  if(session.done>=10){
-   const score=session.correct;
-   if(state.bestSession===null||score>state.bestSession){state.bestSession=score;save();}
+   const score=session.correct,wasDaily=session.daily;
+   if(state.bestSession===null||score>state.bestSession)state.bestSession=score;
+   if(wasDaily)state.daily=recordDaily(state.daily,todayStr(),score);
+   save();
    document.getElementById("status").innerHTML+="<small><b>稽古おわり: 10問中 "+score+" 問正解。</b>ベストは "+state.bestSession+" 問です。</small>";
-   document.getElementById("startBtn").textContent="もう一度稽古する";
+   document.getElementById("startBtn").textContent="もう一度稽古する";document.getElementById("dailyBtn").disabled=false;
    document.getElementById("startBtn").disabled=false;
    session=null;question=null;
    document.getElementById("replayBtn").disabled=true;document.getElementById("slowBtn").disabled=true;
@@ -360,13 +400,21 @@ function renderModes(){
    b.textContent=state.total<need?base+"（正解"+need+"で開く）":base;
  });
 }
+function renderDaily(){
+ const el=document.getElementById("dailyInfo"),today=todayStr(),d=state.daily;
+ if(!d)el.textContent="日付で決まる10問です。毎日同じ問題に挑めます。";
+ else if(d.last===today)el.textContent="今日は完了（ベスト "+d.best+" / 10）。連続 "+d.streak+" 日・通算 "+d.days+" 日。もう一度挑んでも記録は下がりません。";
+ else if(d.last===shiftDate(today,-1))el.textContent="連続 "+d.streak+" 日が続いています。今日の10問で伸ばしましょう（通算 "+d.days+" 日）。";
+ else el.textContent="通算 "+d.days+" 日稽古しました。今日の10問から連続記録を再開できます。";
+ document.querySelectorAll("[data-timbre]").forEach(b=>b.setAttribute("aria-pressed",String(state.timbre===b.dataset.timbre)));
+}
 function renderAll(){
  document.getElementById("rankName").textContent=rankOf(state.total);
  document.getElementById("totalCorrect").textContent=state.total;
  document.getElementById("streak").textContent=state.streak;
  document.getElementById("bestStreak").textContent=state.bestStreak;
  document.getElementById("bestSession").textContent=state.bestSession===null?"—":state.bestSession+" / 10";
- renderModes();renderStats();renderLog();renderConfuse();
+ renderModes();renderDaily();renderStats();renderLog();renderConfuse();
  if(!question)renderChoices();
 }
 document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{
@@ -376,8 +424,29 @@ document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",(
 }));
 document.getElementById("startBtn").addEventListener("click",()=>{
  ensureAudio();session={done:0,correct:0};
- document.getElementById("startBtn").disabled=true;
+ document.getElementById("startBtn").disabled=true;document.getElementById("dailyBtn").disabled=true;
  newQuestion();
+});
+document.getElementById("dailyBtn").addEventListener("click",()=>{
+ ensureAudio();
+ session={done:0,correct:0,daily:true,queue:dailyQueue(todayStr(),unlockedSemis(state.total),state.mode)};
+ document.getElementById("startBtn").disabled=true;document.getElementById("dailyBtn").disabled=true;
+ newQuestion();
+});
+document.querySelectorAll("[data-timbre]").forEach(b=>b.addEventListener("click",()=>{
+ state.timbre=b.dataset.timbre;save();renderDaily();
+ if(question)playQuestion(false);else toast("音色を変えました");
+}));
+let resetArmed=false,resetTimer=0;
+document.getElementById("resetBtn").addEventListener("click",e=>{
+ if(!resetArmed){resetArmed=true;e.currentTarget.textContent="本当に消す（もう一度押す）";
+   clearTimeout(resetTimer);resetTimer=setTimeout(()=>{resetArmed=false;document.getElementById("resetBtn").textContent="記録を消す";},4000);return;}
+ clearTimeout(resetTimer);resetArmed=false;e.currentTarget.textContent="記録を消す";
+ try{localStorage.removeItem(KEY);}catch(err){}
+ state=sanitize(null);session=null;question=null;
+ document.getElementById("startBtn").disabled=false;document.getElementById("dailyBtn").disabled=false;
+ document.getElementById("replayBtn").disabled=true;document.getElementById("slowBtn").disabled=true;document.getElementById("nextBtn").disabled=true;
+ document.getElementById("status").innerHTML="";hideDots();renderAll();toast("記録を消しました");
 });
 document.getElementById("replayBtn").addEventListener("click",()=>playQuestion(false));
 document.getElementById("slowBtn").addEventListener("click",()=>playQuestion(true));
